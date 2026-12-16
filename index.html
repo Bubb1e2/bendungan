@@ -81,6 +81,27 @@
       display: none;
     }
 
+    /* Info Dimensi Model di Pojok Kiri Bawah Viewer */
+    .model-info-pill {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      z-index: 10;
+      background: rgba(23, 24, 29, 0.85);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border-card);
+      color: var(--text-secondary);
+      font-size: 11px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      pointer-events: none;
+    }
+
+    .model-info-pill.warn {
+      color: #fcd34d;
+      border-color: #f59e0b;
+    }
+
     /* Bar Kontrol Atas */
     .viewer-toolbar {
       position: absolute;
@@ -325,7 +346,8 @@
 
   <!-- 1. Tampilan Model 3D -->
   <div class="viewer-container">
-    <div id="viewerStatus" class="viewer-status">Mencari file BENDUNGAN.glb...</div>
+    <div id="viewerStatus" class="viewer-status">Mencari file model 3D...</div>
+    <div id="modelInfoPill" class="model-info-pill" style="display:none;"></div>
 
     <div class="viewer-toolbar">
       <div class="toolbar-group">
@@ -350,9 +372,11 @@
 
     <model-viewer
       id="structViewer"
-      alt="Model 3D Penulangan Struktur Bendungan"
+      alt="Model 3D Penulangan Struktur"
       ar
       ar-modes="webxr scene-viewer quick-look"
+      ar-scale="auto"
+      ar-placement="floor"
       camera-controls
       bounds="tight"
       touch-action="pan-y"
@@ -436,6 +460,7 @@
   <script>
     const viewer = document.getElementById('structViewer');
     const statusBox = document.getElementById('viewerStatus');
+    const infoPill = document.getElementById('modelInfoPill');
     const resetCamBtn = document.getElementById('resetCamBtn');
     const arBtn = document.getElementById('arTriggerBtn');
     const toggleDetailBtn = document.getElementById('toggleDetailBtn');
@@ -449,9 +474,12 @@
     const modeLabels = ['Beton: Transparan', 'Beton: Sembunyi', 'Beton: Solid'];
     const materialStates = [];
 
-    // Otomatis cari BENDUNGAN.glb
+    // Otomatis cari file .glb di repository
     async function resolveModelFile() {
-      const candidates = ['./BENDUNGAN.glb', './Bendungan.glb', './bendungan.glb'];
+      const candidates = [
+        './BENDUNGAN.glb', './Bendungan.glb', './bendungan.glb',
+        './Gedung.glb', './gedung.glb', './jembatan.glb', './model.glb'
+      ];
       for (const path of candidates) {
         try {
           const res = await fetch(path, { method: 'HEAD' });
@@ -463,7 +491,7 @@
         } catch (e) {}
       }
       statusBox.classList.add('error');
-      statusBox.innerHTML = 'File <strong>BENDUNGAN.glb</strong> tidak ditemukan (404).<br>Tunggu 1-2 menit setelah upload lalu refresh.';
+      statusBox.innerHTML = 'File model <strong>.glb</strong> tidak ditemukan (404).<br>Pastikan file berada di folder utama repository.';
     }
 
     resolveModelFile();
@@ -482,12 +510,27 @@
       viewer.cameraOrbit = '45deg 70deg auto';
       viewer.updateFraming();
       initMaterials();
+
+      // Cek dimensi asli model untuk deteksi masalah AR (skala terlalu besar / file kosong)
+      const dim = viewer.getDimensions();
+      const maxDim = Math.max(dim.x, dim.y, dim.z);
+      infoPill.style.display = 'block';
+
+      if (maxDim === 0) {
+        infoPill.classList.add('warn');
+        infoPill.textContent = 'Model kosong (0 m) - ekspor ulang file .glb';
+      } else if (maxDim > 30) {
+        infoPill.classList.add('warn');
+        infoPill.textContent = `Ukuran ${maxDim.toFixed(0)} m (terlalu besar untuk AR ruangan, cubit layar untuk perkecil)`;
+      } else {
+        infoPill.textContent = `Dimensi AR: ${dim.x.toFixed(1)} × ${dim.y.toFixed(1)} × ${dim.z.toFixed(1)} m`;
+      }
     });
 
     viewer.addEventListener('error', () => {
       statusBox.classList.remove('hidden');
       statusBox.classList.add('error');
-      statusBox.textContent = 'Gagal merender BENDUNGAN.glb. Pastikan file hasil ekspor 3D valid.';
+      statusBox.textContent = 'Gagal merender file .glb. Pastikan file hasil ekspor 3D valid.';
     });
 
     function classifyMaterial(material) {
@@ -652,11 +695,12 @@
       viewer.updateFraming();
     });
 
-    arBtn.addEventListener('click', () => {
+    // Trigger AR dengan pesan jelas jika gagal
+    arBtn.addEventListener('click', async () => {
       if (viewer.canActivateAR) {
         viewer.activateAR();
       } else {
-        alert('Mode AR hanya tersedia saat dibuka melalui browser HP (Android/iOS) yang mendukung ARCore/ARKit.');
+        alert('Perangkat atau browser ini belum mendukung AR. Gunakan Google Chrome (Android dengan Google Play Services for AR) atau Safari (iPhone/iPad).');
       }
     });
 
